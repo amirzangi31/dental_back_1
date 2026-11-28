@@ -89,10 +89,9 @@ const pushUnique = (list: number[], id: number) => {
 const filesForLine = (
   archFiles: Map<JawArch, number[]>,
   arch: JawArch | null,
-  allowFile: boolean,
   itemFileIds: number[],
 ) => {
-  if (allowFile && arch) {
+  if (arch) {
     const fromArch = archFiles.get(arch) ?? [];
     if (fromArch.length > 0) return fromArch;
   }
@@ -340,7 +339,7 @@ export const resolveIndependentSelection = async (
       const optionArches = parsed.optionArch.get(optionId) ?? [];
       const targets = optionArches.length > 0 ? optionArches : [parsed.arch];
       for (const arch of targets) {
-        const fileIds = filesForLine(parsed.archFiles, arch, row.optionAllowFile, optionFileIds);
+        const fileIds = filesForLine(parsed.archFiles, arch, optionFileIds);
         if (options?.requireOwnedFiles && fileIds.some((id) => !ownedIds.has(id))) {
           return { ok: false as const, message: "INDEPENDENT_FILE_INVALID" };
         }
@@ -399,7 +398,7 @@ export const resolveIndependentSelection = async (
       }
       const targets = item.arches.length > 0 ? item.arches : [parsed.arch];
       for (const arch of targets) {
-        const fileIds = filesForLine(parsed.archFiles, arch, row.serviceAllowFile, item.fileIds);
+        const fileIds = filesForLine(parsed.archFiles, arch, item.fileIds);
         if (options?.requireOwnedFiles && fileIds.some((id) => !ownedIds.has(id))) {
           return { ok: false as const, message: "INDEPENDENT_FILE_INVALID" };
         }

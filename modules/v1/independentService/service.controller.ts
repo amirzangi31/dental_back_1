@@ -99,6 +99,18 @@ const toService = (
   updatedAt: row.updatedAt,
 });
 
+const readFlag = (value: unknown, fallback: boolean) => {
+  if (value === undefined || value === null || value === "") return fallback;
+  if (value === true || value === 1 || value === "1" || value === "true") return true;
+  if (value === false || value === 0 || value === "0" || value === "false") return false;
+  return fallback;
+};
+
+const positiveOptionId = (value: unknown) => {
+  const id = Number(value);
+  return Number.isInteger(id) && id > 0 ? id : null;
+};
+
 const saveOptions = async (
   serviceId: number,
   options: OptionInput[],
@@ -116,33 +128,39 @@ const saveOptions = async (
   const kept = new Set<number>();
   for (const [index, option] of options.entries()) {
     const uploaded = optionFilePath(req, index);
+    const title = String(option?.title ?? "").trim();
+    const color = positiveOptionId(option?.color);
+    if (!title || !color || !Number.isFinite(Number(option?.price))) {
+      throw new Error("INDEPENDENT_OPTION_INVALID");
+    }
     const price = Number(option.price).toFixed(2);
     const sortOrder = option.sortOrder ?? index;
-    if (option.id) {
-      const current = existing.find((row) => row.id === option.id);
+    const optionId = positiveOptionId(option.id);
+    if (optionId) {
+      const current = existing.find((row) => row.id === optionId);
       if (!current) {
         throw new Error("INDEPENDENT_OPTION_INVALID");
       }
-      kept.add(option.id);
+      kept.add(optionId);
       await db
         .update(independentServiceOption)
         .set({
-          title: option.title.trim(),
+          title,
           price,
-          color: option.color,
-          allowFile: Boolean(option.allowFile),
+          color,
+          allowFile: readFlag(option.allowFile, false),
           sortOrder,
           file: uploaded ?? current.file,
           updatedAt: new Date(),
         })
-        .where(eq(independentServiceOption.id, option.id));
+        .where(eq(independentServiceOption.id, optionId));
     } else {
       await db.insert(independentServiceOption).values({
         serviceId,
-        title: option.title.trim(),
+        title,
         price,
-        color: option.color,
-        allowFile: Boolean(option.allowFile),
+        color,
+        allowFile: readFlag(option.allowFile, false),
         sortOrder,
         file: uploaded,
       });
@@ -330,8 +348,8 @@ const writeService = async (req: Request, res: Response, serviceId?: number) => 
     type,
     price,
     color: serviceColor,
-    allowFile: type === "file" ? Boolean(req.body.allowFile) : false,
-    active: req.body.active === undefined ? true : Boolean(req.body.active),
+    allowFile: type === "file" ? readFlag(req.body.allowFile, false) : false,
+    active: readFlag(req.body.active, true),
     sortOrder: Number(req.body.sortOrder ?? 0),
     updatedAt: new Date(),
   };
@@ -398,7 +416,9 @@ export const createIndependentService = async (req: Request, res: Response) => {
 
 export const updateIndependentService = async (req: Request, res: Response) => {
   try {
-    return await writeService(req, res, Number(req.params.id));
+    const serviceId = positiveOptionId(req.params.id);
+    if (!serviceId) return errorResponse(res, 400, "INDEPENDENT_SERVICE_INVALID", null);
+    return await writeService(req, res, serviceId);
   } catch (error) {
     if (error instanceof Error && error.message === "INDEPENDENT_OPTION_INVALID") {
       return errorResponse(res, 400, "INDEPENDENT_OPTION_INVALID", null);
