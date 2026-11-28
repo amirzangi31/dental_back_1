@@ -4,6 +4,7 @@ import { orders, OrderStatus } from "../../../db/schema/orders";
 import { payment } from "../../../db/schema/payment";
 import { issueInvoiceForSettlement } from "../invoice/issueInvoice";
 import { readInvoiceByOrderId } from "../invoice/readInvoice";
+import { notifyTeamOrderPaid } from "../../../services/sms/teamOrderPaid";
 
 export const workOrderStatuses: OrderStatus[] = [
   "check",
@@ -119,7 +120,8 @@ export const settleUnpaidOrderByAdmin = async (
 
   if (!paymentId) return null;
 
-  return db.transaction(async (tx) => {
+  let newlyPaid = false;
+  const updated = await db.transaction(async (tx) => {
     const [current] = await tx
       .select()
       .from(payment)
@@ -128,6 +130,7 @@ export const settleUnpaidOrderByAdmin = async (
 
     if (!current) return null;
     if (current.status === "paid") return current;
+    newlyPaid = true;
 
     const [updatedPayment] = await tx
       .update(payment)
@@ -157,6 +160,9 @@ export const settleUnpaidOrderByAdmin = async (
 
     return updatedPayment;
   });
+
+  if (newlyPaid) notifyTeamOrderPaid(orderId);
+  return updated;
 };
 
 export const settlePaymentInTransaction = async (

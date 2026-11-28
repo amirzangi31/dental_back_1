@@ -53,6 +53,7 @@ import { tax } from "../../../db/schema/tax";
 import { material } from "../../../db/schema/material";
 import { users } from "../../../db/schema/users";
 import { tickets, ticketMessages } from "../../../db/schema/ticket";
+import { notifyCustomerDesignReady } from "../../../services/sms/customerSms";
 import { parseDefinedPrice } from "../../../utils/parseDefinedPrice";
 import { redesignPrice } from "../../../utils/redesignPrice";
 import {
@@ -1554,6 +1555,9 @@ export const updateOrder = async (req: Request, res: Response) => {
       })
       .where(eq(orders.id, +id))
       .returning();
+    if (nextStatus === "approval" && order[0].status !== "approval") {
+      notifyCustomerDesignReady(+id, order[0].user_id);
+    }
     const [vipItem] = await db.select({ percent: vip.percent }).from(vip);
 
     return successResponse(
@@ -2141,6 +2145,10 @@ export const changeOrderStatus = async (req: Request, res: Response) => {
         totalaprice: String(payablePrice),
       })
       .where(eq(orders.id, +orderId));
+
+    if (nextStatus === "approval" && order.status !== "approval") {
+      notifyCustomerDesignReady(+orderId, order.user_id);
+    }
 
     return successResponse(
       res,

@@ -9,6 +9,7 @@ import { orders } from "../../../db/schema/orders";
 import { files } from "../../../db/schema/files";
 import { users } from "../../../db/schema/users";
 import { getPagination } from "../../../utils/pagination";
+import { notifyCustomerTicketReply } from "../../../services/sms/customerSms";
 
 const lastMessageSenderType = sql`(
   SELECT sender_type
@@ -512,6 +513,10 @@ export const createTicketMessage = async (req: Request, res: Response) => {
         file: attached.path,
       })
       .returning();
+
+    if (user.role === "admin" && ticket.userId !== Number(user.userId)) {
+      notifyCustomerTicketReply(parsedTicketId, ticket.userId);
+    }
 
     return successResponse(res, 200, msg[0], "Message sent successfully");
   } catch (error) {

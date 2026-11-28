@@ -54,6 +54,7 @@ type SelectionParse =
       optionIds: number[];
       optionArch: Map<number, JawArch[]>;
       optionFiles: Map<number, number[]>;
+      archFiles: Map<JawArch, number[]>;
       fileServices: { serviceId: number; fileIds: number[]; arches: JawArch[] }[];
       arch: JawArch | null;
     }
@@ -85,6 +86,19 @@ const pushUnique = (list: number[], id: number) => {
   if (!list.includes(id)) list.push(id);
 };
 
+const filesForLine = (
+  archFiles: Map<JawArch, number[]>,
+  arch: JawArch | null,
+  allowFile: boolean,
+  itemFileIds: number[],
+) => {
+  if (allowFile && arch) {
+    const fromArch = archFiles.get(arch) ?? [];
+    if (fromArch.length > 0) return fromArch;
+  }
+  return itemFileIds;
+};
+
 export const independentServiceDescription = (
   serviceTitle: string,
   optionTitle: string | null | undefined,
@@ -92,7 +106,15 @@ export const independentServiceDescription = (
 
 export const parseIndependentSelection = (input: unknown): SelectionParse => {
   if (input == null) {
-    return { ok: true, optionIds: [], optionArch: new Map(), optionFiles: new Map(), fileServices: [], arch: null };
+    return {
+      ok: true,
+      optionIds: [],
+      optionArch: new Map(),
+      optionFiles: new Map(),
+      archFiles: new Map(),
+      fileServices: [],
+      arch: null,
+    };
   }
   if (typeof input !== "object") {
     return { ok: false, message: "INDEPENDENT_SERVICE_INVALID" };
@@ -101,6 +123,7 @@ export const parseIndependentSelection = (input: unknown): SelectionParse => {
     optionIds?: unknown;
     optionArches?: unknown;
     optionFiles?: unknown;
+    archFiles?: unknown;
     fileServices?: unknown;
     arch?: unknown;
   };
@@ -158,6 +181,32 @@ export const parseIndependentSelection = (input: unknown): SelectionParse => {
       optionFiles.set(optionId, fileIds);
     }
   }
+  const archFiles = new Map<JawArch, number[]>();
+  if (body.archFiles != null) {
+    if (!Array.isArray(body.archFiles)) {
+      return { ok: false, message: "INDEPENDENT_SERVICE_INVALID" };
+    }
+    for (const raw of body.archFiles) {
+      const itemArch = readArch((raw as { arch?: unknown })?.arch);
+      if (itemArch === false || !itemArch) {
+        return { ok: false, message: "INDEPENDENT_SERVICE_INVALID" };
+      }
+      const rawFiles = (raw as { fileIds?: unknown }).fileIds;
+      if (rawFiles != null && !Array.isArray(rawFiles)) {
+        return { ok: false, message: "INDEPENDENT_FILE_INVALID" };
+      }
+      const fileIds = archFiles.get(itemArch) ?? [];
+      for (const fileRaw of Array.isArray(rawFiles) ? rawFiles : []) {
+        const fileId = positiveId(fileRaw);
+        if (!fileId) return { ok: false, message: "INDEPENDENT_FILE_INVALID" };
+        pushUnique(fileIds, fileId);
+      }
+      if (fileIds.length > MAX_UPLOAD_FILES) {
+        return { ok: false, message: "INDEPENDENT_FILE_INVALID" };
+      }
+      archFiles.set(itemArch, fileIds);
+    }
+  }
   const grouped = new Map<number, { fileIds: number[]; arches: JawArch[] }>();
   if (body.fileServices != null) {
     if (!Array.isArray(body.fileServices)) {
@@ -201,6 +250,7 @@ export const parseIndependentSelection = (input: unknown): SelectionParse => {
     optionIds,
     optionArch,
     optionFiles,
+    archFiles,
     arch,
     fileServices: [...grouped.entries()]
       .filter(([, item]) => item.fileIds.length > 0 || item.arches.length > 0)
@@ -221,6 +271,7 @@ export const resolveIndependentSelection = async (
       ...new Set([
         ...parsed.fileServices.flatMap((item) => item.fileIds),
         ...parsed.optionIds.flatMap((optionId) => parsed.optionFiles.get(optionId) ?? []),
+        ...[...parsed.archFiles.values()].flat(),
       ]),
     ];
     if (fileIds.length > 0) {
@@ -243,6 +294,7 @@ export const resolveIndependentSelection = async (
         optionId: independentServiceOption.id,
         optionTitle: independentServiceOption.title,
         optionPrice: independentServiceOption.price,
+        optionAllowFile: independentServiceOption.allowFile,
         optionDeleted: independentServiceOption.isDeleted,
         serviceId: independentService.id,
         serviceTitle: independentService.title,
@@ -285,19 +337,20 @@ export const resolveIndependentSelection = async (
         return { ok: false as const, message: "INDEPENDENT_OPTION_INVALID" };
       }
       const optionFileIds = parsed.optionFiles.get(optionId) ?? [];
-      if (options?.requireOwnedFiles && optionFileIds.some((id) => !ownedIds.has(id))) {
-        return { ok: false as const, message: "INDEPENDENT_FILE_INVALID" };
-      }
       const optionArches = parsed.optionArch.get(optionId) ?? [];
       const targets = optionArches.length > 0 ? optionArches : [parsed.arch];
       for (const arch of targets) {
+        const fileIds = filesForLine(parsed.archFiles, arch, row.optionAllowFile, optionFileIds);
+        if (options?.requireOwnedFiles && fileIds.some((id) => !ownedIds.has(id))) {
+          return { ok: false as const, message: "INDEPENDENT_FILE_INVALID" };
+        }
         lines.push({
           serviceId: row.serviceId,
           optionId: row.optionId,
           serviceTitle: row.serviceTitle,
           optionTitle: row.optionTitle,
           price,
-          fileIds: optionFileIds,
+          fileIds,
           arch,
         });
       }
@@ -312,6 +365,7 @@ export const resolveIndependentSelection = async (
         serviceTitle: independentService.title,
         serviceType: independentService.type,
         servicePrice: independentService.price,
+        serviceAllowFile: independentService.allowFile,
         serviceActive: independentService.active,
         serviceDeleted: independentService.isDeleted,
         categoryActive: independentServiceCategory.active,
@@ -343,18 +397,19 @@ export const resolveIndependentSelection = async (
       if (price === null || price < 0) {
         return { ok: false as const, message: "INDEPENDENT_FILE_SERVICE_INVALID" };
       }
-      if (options?.requireOwnedFiles && item.fileIds.some((id) => !ownedIds.has(id))) {
-        return { ok: false as const, message: "INDEPENDENT_FILE_INVALID" };
-      }
       const targets = item.arches.length > 0 ? item.arches : [parsed.arch];
       for (const arch of targets) {
+        const fileIds = filesForLine(parsed.archFiles, arch, row.serviceAllowFile, item.fileIds);
+        if (options?.requireOwnedFiles && fileIds.some((id) => !ownedIds.has(id))) {
+          return { ok: false as const, message: "INDEPENDENT_FILE_INVALID" };
+        }
         lines.push({
           serviceId: row.serviceId,
           optionId: null,
           serviceTitle: row.serviceTitle,
           optionTitle: null,
           price,
-          fileIds: item.fileIds,
+          fileIds,
           arch,
         });
       }

@@ -11,6 +11,7 @@ import {
   payOrderFromWallet,
   WalletPayError,
 } from "./walletLedger";
+import { notifyTeamOrderPaid } from "../../../services/sms/teamOrderPaid";
 
 export const walletTopupMinimumToman = 100_000;
 
@@ -155,6 +156,7 @@ export const payOrderWithWallet = async (req: Request, res: Response) => {
     const orderId = Number(req.params.orderId);
     const userId = Number((req as any).user.userId);
     const result = await payOrderFromWallet(orderId, userId);
+    notifyTeamOrderPaid(orderId);
     return successResponse(res, 200, result, "Order paid from wallet");
   } catch (error) {
     if (error instanceof WalletPayError) {

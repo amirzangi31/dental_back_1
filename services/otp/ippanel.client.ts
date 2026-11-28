@@ -25,12 +25,8 @@ export class IpPanelError extends Error {
   }
 }
 
-export const sendPatternSms = async (params: {
-  recipient: string;
-  code: string;
-}): Promise<IpPanelResponse> => {
+const ipPanelAuth = () => {
   const apiKey = process.env.IPPANEL_API_KEY;
-  const patternCode = process.env.AUTH_OTP_PATTERN;
   const fromNumber = normalizeSenderNumber(
     process.env.IPPANEL_FROM_NUMBER || "",
   );
@@ -38,11 +34,24 @@ export const sendPatternSms = async (params: {
   if (!apiKey) {
     throw new IpPanelError("IPPANEL_API_KEY is not configured");
   }
-  if (!patternCode) {
-    throw new IpPanelError("AUTH_OTP_PATTERN is not configured");
-  }
   if (!fromNumber || fromNumber === "+98") {
     throw new IpPanelError("IPPANEL_FROM_NUMBER is not configured");
+  }
+
+  return { apiKey, fromNumber };
+};
+
+export const sendPatternMessage = async (params: {
+  patternCode: string;
+  recipients: string[];
+  variables: Record<string, string>;
+}): Promise<IpPanelResponse> => {
+  const { apiKey, fromNumber } = ipPanelAuth();
+  if (!params.patternCode) {
+    throw new IpPanelError("IPPanel pattern code is not configured");
+  }
+  if (!params.recipients.length) {
+    throw new IpPanelError("IPPanel recipients are empty");
   }
 
   let response: Response;
@@ -57,11 +66,9 @@ export const sendPatternSms = async (params: {
       body: JSON.stringify({
         sending_type: "pattern",
         from_number: fromNumber,
-        code: patternCode,
-        recipients: [params.recipient],
-        params: {
-          code: params.code,
-        },
+        code: params.patternCode,
+        recipients: params.recipients,
+        params: params.variables,
       }),
     });
   } catch (err) {
@@ -91,4 +98,20 @@ export const sendPatternSms = async (params: {
   }
 
   return body || {};
+};
+
+export const sendPatternSms = async (params: {
+  recipient: string;
+  code: string;
+}): Promise<IpPanelResponse> => {
+  const patternCode = process.env.AUTH_OTP_PATTERN;
+  if (!patternCode) {
+    throw new IpPanelError("AUTH_OTP_PATTERN is not configured");
+  }
+
+  return sendPatternMessage({
+    patternCode,
+    recipients: [params.recipient],
+    variables: { code: params.code },
+  });
 };

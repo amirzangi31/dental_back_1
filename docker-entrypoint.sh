@@ -17,8 +17,7 @@ if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
   echo "Running migrations..."
   # Prefer local drizzle-kit (pinned with drizzle-orm). Fall back to applying SQL via psql-compatible node.
   if [ -x ./node_modules/.bin/drizzle-kit ]; then
-    ./node_modules/.bin/drizzle-kit migrate \
-      || echo "Migration step finished with warnings (schema may already be up to date)."
+    ./node_modules/.bin/drizzle-kit migrate
   else
     echo "drizzle-kit missing in image; skip migrate (ensure schema exists)."
   fi

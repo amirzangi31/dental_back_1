@@ -20,6 +20,7 @@ import {
 import { requestZarinpalPayment, verifyZarinpalPayment } from "./zarinpal";
 import { creditWalletTopup, WalletTopupOutcome } from "../wallet/walletLedger";
 import { loadIndependentServicesByOrders } from "../independentService/resolveSelection";
+import { notifyTeamOrderPaid } from "../../../services/sms/teamOrderPaid";
 export const getPayments = async (req: Request, res: Response) => {
   try {
     const { limit, offset, sort } = getPagination(req);
@@ -479,7 +480,10 @@ export const zarinpalCallback = async (req: Request, res: Response) => {
       return returnToApp();
     }
 
-    await settleVerifiedPayment(paymentRow.id, verified.refId);
+    const settled = await settleVerifiedPayment(paymentRow.id, verified.refId);
+    if (settled && !settled.alreadyPaid && settled.payment?.order_id) {
+      notifyTeamOrderPaid(settled.payment.order_id);
+    }
     return returnToApp();
   } catch {
     return returnToApp();
