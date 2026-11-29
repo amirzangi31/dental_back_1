@@ -537,11 +537,13 @@ export const sumIndependentServiceSnapshots = async (executor: any, orderId: num
 export const independentServicePriceParts = (
   items: IndependentServiceSnapshot[],
 ): IndependentPricePart[] =>
-  items.map((item) => ({
-    description: independentServiceDescription(item.serviceTitle, item.optionTitle),
-    quantity: 1,
-    beforeTaxToman: Number(item.price || 0),
-  }));
+  items
+    .filter((item) => Number(item.price || 0) > 0)
+    .map((item) => ({
+      description: independentServiceDescription(item.serviceTitle, item.optionTitle),
+      quantity: 1,
+      beforeTaxToman: Number(item.price || 0),
+    }));
 
 export const quoteIndependentServices = (lines: ResolvedIndependentLine[]) =>
   lines.map((line) => ({
