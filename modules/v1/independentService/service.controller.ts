@@ -18,6 +18,7 @@ type OptionInput = {
   price: number;
   color: number;
   allowFile?: boolean;
+  description?: string | null;
   sortOrder?: number;
 };
 
@@ -67,6 +68,12 @@ const loadOptions = async (serviceIds: number[]) => {
   return grouped;
 };
 
+const readText = (value: unknown) => {
+  if (value === undefined || value === null) return null;
+  const text = String(value).trim();
+  return text.length ? text : null;
+};
+
 const toOption = (row: LoadedOption) => ({
   id: row.id,
   title: row.title,
@@ -74,6 +81,7 @@ const toOption = (row: LoadedOption) => ({
   price: row.price,
   color: row.colorDetail,
   allowFile: row.allowFile,
+  description: row.description,
   sortOrder: row.sortOrder,
 });
 
@@ -92,6 +100,7 @@ const toService = (
   price: row.price,
   color: row.colorDetail ?? null,
   allowFile: row.allowFile,
+  description: row.description,
   active: row.active,
   sortOrder: row.sortOrder,
   options: options.map(toOption),
@@ -149,6 +158,7 @@ const saveOptions = async (
           price,
           color,
           allowFile: readFlag(option.allowFile, false),
+          description: readText(option.description),
           sortOrder,
           file: uploaded ?? current.file,
           updatedAt: new Date(),
@@ -161,6 +171,7 @@ const saveOptions = async (
         price,
         color,
         allowFile: readFlag(option.allowFile, false),
+        description: readText(option.description),
         sortOrder,
         file: uploaded,
       });
@@ -204,6 +215,7 @@ export const listIndependentServices = async (req: Request, res: Response) => {
         colorCode: color.code,
         colorTitle: color.title,
         allowFile: independentService.allowFile,
+        description: independentService.description,
         active: independentService.active,
         sortOrder: independentService.sortOrder,
         isDeleted: independentService.isDeleted,
@@ -263,6 +275,7 @@ export const getIndependentService = async (req: Request, res: Response) => {
         colorCode: color.code,
         colorTitle: color.title,
         allowFile: independentService.allowFile,
+        description: independentService.description,
         active: independentService.active,
         sortOrder: independentService.sortOrder,
         isDeleted: independentService.isDeleted,
@@ -349,6 +362,7 @@ const writeService = async (req: Request, res: Response, serviceId?: number) => 
     price,
     color: serviceColor,
     allowFile: type === "file" ? readFlag(req.body.allowFile, false) : false,
+    description: type === "file" ? readText(req.body.description) : null,
     active: readFlag(req.body.active, true),
     sortOrder: Number(req.body.sortOrder ?? 0),
     updatedAt: new Date(),
@@ -493,6 +507,7 @@ export const independentServiceCatalog = async (_req: Request, res: Response) =>
             type: service.type,
             price: service.price,
             allowFile: service.allowFile,
+            description: service.description,
             color: service.color ? (colorsById.get(service.color) ?? null) : null,
             options:
               service.type === "options"

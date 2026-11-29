@@ -55,6 +55,7 @@ const optionSchema = yup.object({
     .min(0),
   color: colorId().required("Color is required"),
   allowFile: booleanFlag().default(false),
+  description: yup.string().trim().max(2000).nullable().optional(),
   sortOrder: sortOrder().optional(),
 });
 
@@ -82,6 +83,7 @@ export const createIndependentServiceSchema = yup.object({
     otherwise: (schema) => schema.optional().nullable(),
   }),
   allowFile: booleanFlag().default(false),
+  description: yup.string().trim().max(2000).nullable().optional(),
   options: yup
     .array()
     .of(optionSchema)
